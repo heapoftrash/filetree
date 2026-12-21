@@ -22,6 +22,7 @@ interface FileListGridProps {
   onDragStart: (e: React.DragEvent, record: Entry) => void
   contextActions?: Omit<FileEntryContextActions, 'onOpen'>
   onUpload?: (file: File) => boolean | Promise<boolean>
+  activeDropPath?: string | null
 }
 
 export default function FileListGrid({
@@ -37,11 +38,16 @@ export default function FileListGrid({
   onDragStart,
   contextActions,
   onUpload,
+  activeDropPath,
 }: FileListGridProps) {
   if (entries.length === 0) {
     return (
       <div style={{ width: '100%' }}>
-        <EmptyFolderDropZone searchQuery={searchQuery} onUpload={onUpload} />
+        <EmptyFolderDropZone
+          searchQuery={searchQuery}
+          onUpload={onUpload}
+          isActiveDropTarget={activeDropPath === listParentPath}
+        />
       </div>
     )
   }
@@ -50,6 +56,9 @@ export default function FileListGrid({
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
       {entries.map((record) => {
         const label = listDisplayName(record, listParentPath)
+        const isDropTarget = activeDropPath === record.path
+        const isSelected =
+          selectedRowKeys.includes(record.path) || previewPath === record.path || isDropTarget
         const card = (
         <Card
           key={record.path}
@@ -63,7 +72,7 @@ export default function FileListGrid({
             maxWidth: 220,
             cursor: 'pointer',
             textAlign: 'center',
-            ...(selectedRowKeys.includes(record.path) || previewPath === record.path
+            ...(isSelected
               ? { borderColor: token.colorPrimary, borderWidth: 2, backgroundColor: token.colorPrimaryBg }
               : {}),
           }}

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Layout, Button, Upload } from 'antd'
 import {
   NewFolderModal,
@@ -11,7 +12,7 @@ import FileList from './FileList'
 import PreviewPanel from './PreviewPanel'
 import FullscreenPreview from './FullscreenPreview'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons'
-import { setDropEffectForDrag } from '../../utils/dragUtils'
+import { resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout as PanelLayout } from 'react-resizable-panels'
 import { getPreviewCategory } from '../../preview'
@@ -181,9 +182,56 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
   } = props
 
   const hideCreateActions = isInTrash(currentPath)
+  const [activeDropPath, setActiveDropPath] = useState<string | null>(null)
+  const fileManagerRootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const clear = () => setActiveDropPath(null)
+    window.addEventListener('dragend', clear)
+    return () => window.removeEventListener('dragend', clear)
+  }, [])
+
+  const handlePaneDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDropEffectForDrag(e.dataTransfer)
+    setActiveDropPath(resolveDropPath(e, currentPath))
+  }
+
+  const handlePaneDrop = (e: React.DragEvent) => {
+    const targetPath = resolveDropPath(e, currentPath)
+    setActiveDropPath(null)
+    onDrop(e, targetPath)
+  }
+
+  const handleRootDragLeave = (e: React.DragEvent) => {
+    const related = e.relatedTarget as Node | null
+    const root = fileManagerRootRef.current
+    if (root && related && root.contains(related)) return
+    setActiveDropPath(null)
+  }
+
+  const paneActive = activeDropPath === currentPath
+  const paneStyle = (extra: React.CSSProperties): React.CSSProperties => ({
+    background: token.colorBgContainer,
+    padding: 16,
+    borderRadius: 8,
+    overflow: 'auto',
+    ...(paneActive
+      ? {
+          boxShadow: `inset 0 0 0 2px ${token.colorPrimary}`,
+          background: token.colorPrimaryBg,
+        }
+      : {}),
+    ...extra,
+  })
 
   return (
-    <Layout style={{ minHeight: '100vh', height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div
+      ref={fileManagerRootRef}
+      style={{ minHeight: '100vh', height: '100%', display: 'flex', flexDirection: 'column' }}
+      onDragLeave={handleRootDragLeave}
+    >
+    <Layout style={{ flex: 1, minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
       <AppHeader
         showSidebarToggle
         sidebarVisible={sidebarVisible}
@@ -223,6 +271,8 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
             onTreeSelect={(keys) => onTreeSelect(keys)}
             currentPath={currentPath}
             onDrop={onDrop}
+            activeDropPath={activeDropPath}
+            onActiveDropPathChange={setActiveDropPath}
           />
         )}
         <Content
@@ -267,28 +317,11 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
                 <Panel id="file-list" defaultSize={55} minSize={25} style={{ overflow: 'hidden' }}>
                   <div
                     ref={tableRef}
-                    style={{
-                      background: token.colorBgContainer,
-                      padding: 16,
-                      borderRadius: 8,
-                      height: '100%',
-                      overflow: 'auto',
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault()
-                      setDropEffectForDrag(e.dataTransfer)
-                    }}
-                    onDrop={(e) => {
-                      const el = e.target as HTMLElement
-                      const target =
-                        el === e.currentTarget
-                          ? null
-                          : (el.closest('[data-drop-path]') as HTMLElement | null)
-                      const targetPath = target?.getAttribute('data-drop-path') ?? currentPath
-                      onDrop(e, targetPath)
-                    }}
+                    style={paneStyle({ height: '100%' })}
+                    onDragOver={handlePaneDragOver}
+                    onDrop={handlePaneDrop}
                   >
-                    <FileList {...fileListProps} />
+                    <FileList {...fileListProps} activeDropPath={activeDropPath} />
                   </div>
                 </Panel>
                 <Separator
@@ -333,29 +366,11 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
             {!previewEntry && (
               <div
                 ref={tableRef}
-                style={{
-                  background: token.colorBgContainer,
-                  padding: 16,
-                  borderRadius: 8,
-                  flex: 1,
-                  minHeight: 0,
-                  overflow: 'auto',
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  setDropEffectForDrag(e.dataTransfer)
-                }}
-                onDrop={(e) => {
-                  const el = e.target as HTMLElement
-                  const target =
-                    el === e.currentTarget
-                      ? null
-                      : (el.closest('[data-drop-path]') as HTMLElement | null)
-                  const targetPath = target?.getAttribute('data-drop-path') ?? currentPath
-                  onDrop(e, targetPath)
-                }}
+                style={paneStyle({ flex: 1, minHeight: 0 })}
+                onDragOver={handlePaneDragOver}
+                onDrop={handlePaneDrop}
               >
-                <FileList {...fileListProps} />
+                <FileList {...fileListProps} activeDropPath={activeDropPath} />
               </div>
             )}
           </div>
@@ -401,5 +416,6 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
         loading={moveCopyLoading}
       />
     </Layout>
+    </div>
   )
 }

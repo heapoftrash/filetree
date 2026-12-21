@@ -28,6 +28,7 @@ interface FileListProps {
   onDragStart: (e: React.DragEvent, record: Entry) => void
   onUpload?: (file: File) => boolean | Promise<boolean>
   listParentPath: string
+  activeDropPath?: string | null
 }
 
 export default function FileList({
@@ -54,6 +55,7 @@ export default function FileList({
   onDragStart,
   onUpload,
   listParentPath,
+  activeDropPath,
 }: FileListProps) {
   const { token } = theme.useToken()
 
@@ -91,6 +93,7 @@ export default function FileList({
           contextActions={contextActions}
           onUpload={onUpload}
           listParentPath={listParentPath}
+          activeDropPath={activeDropPath}
         />
       ) : (
         <FileListGrid
@@ -106,6 +109,7 @@ export default function FileList({
           onDragStart={onDragStart}
           contextActions={contextActions}
           onUpload={onUpload}
+          activeDropPath={activeDropPath}
         />
       )}
     </Spin>
