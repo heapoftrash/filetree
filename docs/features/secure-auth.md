@@ -7,7 +7,7 @@ icon: material/shield-account
 
 Sign in with Google OAuth, GitHub OAuth, or local username/password. You can enable one or more providers and manage local users in the admin UI.
 
-There is **no “auth off” mode**: protected API routes always require a valid JWT, and the web UI always goes through login. If no providers or local users are configured, the login page reports that no login methods are available.
+There is **no “auth off” mode**: protected API routes always require a valid JWT, and the web UI always goes through login. On first run with no OAuth providers and no usable local users, Filetree **auto-bootstraps** a local admin (password logged once at startup). Opt out with `AUTO_BOOTSTRAP_ADMIN=false`. If you disable auto-bootstrap and leave auth unconfigured, the login page reports that no login methods are available.
 
 ## Auth providers
 
@@ -31,4 +31,4 @@ Only addresses in **`oauth_admin_emails`** ∪ **`oauth_allowed_emails`** can co
 
 ## Admin access
 
-Users listed in `oauth_admin_emails` (for OAuth) or with `is_admin: true` (for local users) can access the admin UI to manage auth providers and local users. A `default_admin` user can be bootstrapped on first run when no users exist.
+Users listed in `oauth_admin_emails` (for OAuth) or with `is_admin: true` (for local users) can access the admin UI to manage auth providers and local users. A `default_admin` is created automatically on first run when no login methods exist (see [environment variables](../configuration/environment-variables.md)), or you can set `users.default_admin` / `DEFAULT_ADMIN_*` yourself.
