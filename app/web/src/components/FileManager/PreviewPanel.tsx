@@ -1,4 +1,5 @@
-import { Button, Input, Popconfirm, message } from 'antd'
+import { Button, Dropdown, Input, Modal, message } from 'antd'
+import type { MenuProps } from 'antd'
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
@@ -13,6 +14,7 @@ import {
   CloseOutlined,
   FullscreenOutlined,
   FullscreenExitOutlined,
+  MoreOutlined,
 } from '@ant-design/icons'
 import { theme } from 'antd'
 import type { Entry } from '../../types'
@@ -69,6 +71,123 @@ export default function PreviewPanel({
   const showFullscreen = ['image', 'video'].includes(getPreviewCategory(entry.name))
   const restoreTarget = originalPathFromTrash(entry.path)
 
+  const showFileInfo = () => {
+    Modal.info({
+      title: 'File info',
+      content: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220 }}>
+          <div>
+            <strong>Name:</strong> {entry.name}
+          </div>
+          <div>
+            <strong>Path:</strong>{' '}
+            <span style={{ wordBreak: 'break-all' }}>{entry.path || 'Home'}</span>
+          </div>
+          <div>
+            <strong>Size:</strong> {entry.isDir ? '—' : formatSize(entry.size ?? 0)}
+          </div>
+          <div>
+            <strong>Modified:</strong> {formatDate(entry.modified)}
+          </div>
+          <div>
+            <strong>Type:</strong> {entry.isDir ? 'Folder' : 'File'}
+          </div>
+        </div>
+      ),
+      okText: 'Close',
+    })
+  }
+
+  const confirmDelete = () => {
+    Modal.confirm({
+      title: isInTrash(entry.path) ? 'Permanently delete from trash?' : 'Delete this file?',
+      content: isInTrash(entry.path) ? 'This cannot be undone.' : `Delete ${entry.name}?`,
+      okText: 'Delete',
+      okButtonProps: { danger: true },
+      onOk: onDeleteClick,
+    })
+  }
+
+  const actionItems: MenuProps['items'] = [
+    ...(!isInTrash(entry.path)
+      ? [
+          {
+            key: 'copy',
+            icon: <CopyOutlined />,
+            label: 'Copy',
+            onClick: onCopyClick,
+          },
+          {
+            key: 'move',
+            icon: <SwapOutlined />,
+            label: 'Move',
+            onClick: onMoveClick,
+          },
+        ]
+      : []),
+    {
+      key: 'download',
+      icon: <DownloadOutlined />,
+      label: 'Download',
+      disabled: bulkDownloading,
+      onClick: onDownloadClick,
+    },
+    {
+      key: 'open-tab',
+      icon: <LinkOutlined />,
+      label: 'Open in new tab',
+      onClick: () => {
+        const url = `/preview?path=${encodeURIComponent(entry.path)}`
+        const w = window.open(url, '_blank', 'noopener,noreferrer')
+        if (!w) message.warning('Popup blocked. Allow popups to open in new tab.')
+      },
+    },
+    ...(copyableContent != null
+      ? [
+          {
+            key: 'copy-content',
+            icon: <SnippetsOutlined />,
+            label: 'Copy content',
+            onClick: onCopyContent,
+          },
+        ]
+      : []),
+    ...(showFullscreen
+      ? [
+          {
+            key: 'fullscreen',
+            icon: previewFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />,
+            label: previewFullscreen ? 'Exit fullscreen' : 'Fullscreen',
+            onClick: onFullscreenToggle,
+          },
+        ]
+      : []),
+    ...(isRestorableTrashPath(entry.path)
+      ? [
+          {
+            key: 'restore',
+            icon: <UndoOutlined />,
+            label: restoreTarget ? `Restore to ${restoreTarget}` : 'Restore',
+            onClick: onRestoreClick,
+          },
+        ]
+      : []),
+    { type: 'divider' as const },
+    {
+      key: 'info',
+      icon: <InfoCircleOutlined />,
+      label: 'Info',
+      onClick: showFileInfo,
+    },
+    {
+      key: 'delete',
+      icon: <DeleteOutlined />,
+      danger: true,
+      label: isInTrash(entry.path) ? 'Delete permanently' : 'Delete',
+      onClick: confirmDelete,
+    },
+  ]
+
   return (
     <div
       style={{
@@ -87,14 +206,13 @@ export default function PreviewPanel({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
+          gap: 4,
           paddingBottom: 12,
           marginBottom: 12,
           borderBottom: `1px solid ${token.colorBorder}`,
           flexShrink: 0,
-          flexWrap: 'wrap',
+          flexWrap: 'nowrap',
           minWidth: 0,
-          overflowX: 'auto',
         }}
       >
         <span style={{ fontSize: 18, flexShrink: 0 }}>{getFileIcon(entry.name, token)}</span>
@@ -107,100 +225,42 @@ export default function PreviewPanel({
             whiteSpace: 'nowrap',
             minWidth: 0,
           }}
+          title={entry.name}
         >
           {entry.name}
         </span>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={onPrevFile} disabled={!hasPrevFile} title="Previous file" style={{ flexShrink: 0 }} />
-        <Button type="text" icon={<ArrowRightOutlined />} onClick={onNextFile} disabled={!hasNextFile} title="Next file" style={{ flexShrink: 0 }} />
-        {!isInTrash(entry.path) && (
-          <>
-            <Button icon={<CopyOutlined />} size="small" onClick={onCopyClick} title="Copy this file" style={{ flexShrink: 0 }}>
-              Copy
-            </Button>
-            <Button icon={<SwapOutlined />} size="small" onClick={onMoveClick} title="Move this file" style={{ flexShrink: 0 }}>
-              Move
-            </Button>
-          </>
-        )}
-        <Button
-          icon={<DownloadOutlined />}
-          size="small"
-          onClick={onDownloadClick}
-          loading={bulkDownloading}
-          title="Download this file"
-          style={{ flexShrink: 0 }}
-        >
-          Download
-        </Button>
         <Button
           type="text"
-          icon={<LinkOutlined />}
-          size="small"
-          onClick={() => {
-            const url = `/preview?path=${encodeURIComponent(entry.path)}`
-            const w = window.open(url, '_blank', 'noopener,noreferrer')
-            if (!w) message.warning('Popup blocked. Allow popups to open in new tab.')
-          }}
-          title="Open in new tab"
+          icon={<ArrowLeftOutlined />}
+          onClick={onPrevFile}
+          disabled={!hasPrevFile}
+          title="Previous file"
           style={{ flexShrink: 0 }}
         />
-        {copyableContent != null && (
-          <Button icon={<SnippetsOutlined />} size="small" onClick={onCopyContent} title="Copy content to clipboard" style={{ flexShrink: 0 }}>
-            Copy content
-          </Button>
-        )}
-        {showFullscreen && (
+        <Button
+          type="text"
+          icon={<ArrowRightOutlined />}
+          onClick={onNextFile}
+          disabled={!hasNextFile}
+          title="Next file"
+          style={{ flexShrink: 0 }}
+        />
+        <Dropdown menu={{ items: actionItems }} trigger={['click']} placement="bottomRight">
           <Button
             type="text"
-            icon={previewFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-            size="small"
-            onClick={onFullscreenToggle}
-            title={previewFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            icon={<MoreOutlined />}
+            title="Actions"
+            aria-label="Actions"
             style={{ flexShrink: 0 }}
           />
-        )}
-        {isRestorableTrashPath(entry.path) && (
-          <Button
-            icon={<UndoOutlined />}
-            size="small"
-            onClick={onRestoreClick}
-            title={restoreTarget ? `Restore to ${restoreTarget}` : 'Restore to original location'}
-            style={{ flexShrink: 0 }}
-          >
-            Restore
-          </Button>
-        )}
-        <Popconfirm
-          title={isInTrash(entry.path) ? 'Permanently delete from trash?' : 'Delete this file?'}
-          description={isInTrash(entry.path) ? 'This cannot be undone.' : `Delete ${entry.name}?`}
-          onConfirm={onDeleteClick}
-          okText="Delete"
-          okButtonProps={{ danger: true }}
-        >
-          <Button danger icon={<DeleteOutlined />} size="small" title="Delete this file" style={{ flexShrink: 0 }}>
-            Delete
-          </Button>
-        </Popconfirm>
-        <Popconfirm
-          title="File info"
-          description={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 220 }}>
-              <div><strong>Name:</strong> {entry.name}</div>
-              <div><strong>Path:</strong> <span style={{ wordBreak: 'break-all' }}>{entry.path || 'Home'}</span></div>
-              <div><strong>Size:</strong> {entry.isDir ? '—' : formatSize(entry.size ?? 0)}</div>
-              <div><strong>Modified:</strong> {formatDate(entry.modified)}</div>
-              <div><strong>Type:</strong> {entry.isDir ? 'Folder' : 'File'}</div>
-            </div>
-          }
-          okText="Close"
-          cancelButtonProps={{ style: { display: 'none' } }}
-          onConfirm={() => {}}
-        >
-          <Button icon={<InfoCircleOutlined />} size="small" title="Show file info" style={{ flexShrink: 0 }}>
-            Info
-          </Button>
-        </Popconfirm>
-        <Button type="text" icon={<CloseOutlined />} onClick={onClose} title="Close preview" style={{ flexShrink: 0 }} />
+        </Dropdown>
+        <Button
+          type="text"
+          icon={<CloseOutlined />}
+          onClick={onClose}
+          title="Close preview"
+          style={{ flexShrink: 0 }}
+        />
       </div>
       {showSearch && (
         <div style={{ flexShrink: 0, marginBottom: 8 }}>
