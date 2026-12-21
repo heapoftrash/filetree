@@ -12,7 +12,8 @@ import FileList from './FileList'
 import PreviewPanel from './PreviewPanel'
 import FullscreenPreview from './FullscreenPreview'
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons'
-import { resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
+import { isFileDrag, resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
+import { recentFolderLabel } from '../../utils/recentFolders'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { Layout as PanelLayout } from 'react-resizable-panels'
 import { getPreviewCategory } from '../../preview'
@@ -183,10 +184,19 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
 
   const hideCreateActions = isInTrash(currentPath)
   const [activeDropPath, setActiveDropPath] = useState<string | null>(null)
+  const [uploadDragActive, setUploadDragActive] = useState(false)
   const fileManagerRootRef = useRef<HTMLDivElement>(null)
 
+  const clearDropTarget = () => {
+    setActiveDropPath(null)
+    setUploadDragActive(false)
+  }
+
   useEffect(() => {
-    const clear = () => setActiveDropPath(null)
+    const clear = () => {
+      setActiveDropPath(null)
+      setUploadDragActive(false)
+    }
     window.addEventListener('dragend', clear)
     return () => window.removeEventListener('dragend', clear)
   }, [])
@@ -195,11 +205,12 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
     e.preventDefault()
     setDropEffectForDrag(e.dataTransfer)
     setActiveDropPath(resolveDropPath(e, currentPath))
+    setUploadDragActive(isFileDrag(e.dataTransfer))
   }
 
   const handlePaneDrop = (e: React.DragEvent) => {
     const targetPath = resolveDropPath(e, currentPath)
-    setActiveDropPath(null)
+    clearDropTarget()
     onDrop(e, targetPath)
   }
 
@@ -207,7 +218,16 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
     const related = e.relatedTarget as Node | null
     const root = fileManagerRootRef.current
     if (root && related && root.contains(related)) return
-    setActiveDropPath(null)
+    clearDropTarget()
+  }
+
+  const handleActiveDropPathChange = (path: string | null, isUpload?: boolean) => {
+    setActiveDropPath(path)
+    if (path == null) {
+      setUploadDragActive(false)
+      return
+    }
+    if (typeof isUpload === 'boolean') setUploadDragActive(isUpload)
   }
 
   const paneActive = activeDropPath === currentPath
@@ -272,7 +292,7 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
             currentPath={currentPath}
             onDrop={onDrop}
             activeDropPath={activeDropPath}
-            onActiveDropPathChange={setActiveDropPath}
+            onActiveDropPathChange={handleActiveDropPathChange}
           />
         )}
         <Content
@@ -416,6 +436,35 @@ export default function FileManagerLayout(props: FileManagerLayoutProps) {
         loading={moveCopyLoading}
       />
     </Layout>
+      {uploadDragActive && activeDropPath != null && (
+        <div
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: '18%',
+            transform: 'translateX(-50%)',
+            zIndex: 1000,
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 10,
+            padding: '20px 28px',
+            borderRadius: 12,
+            background: token.colorBgElevated,
+            boxShadow: token.boxShadowSecondary,
+            border: `1px solid ${token.colorBorderSecondary}`,
+            maxWidth: 'min(420px, calc(100vw - 32px))',
+            textAlign: 'center',
+          }}
+        >
+          <UploadOutlined style={{ fontSize: 48, color: token.colorPrimary }} />
+          <div style={{ fontSize: 15, fontWeight: 600, color: token.colorText, lineHeight: 1.4 }}>
+            Drop files to upload them to {recentFolderLabel(activeDropPath)}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
