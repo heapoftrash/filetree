@@ -15,3 +15,10 @@ html, body {
 .preview-active-row {
   background-color: var(--ant-color-primary-bg, #e6f4ff) !important;
 }
+
+/* Highlight folder row under an active drag (drop target) */
+.drop-target-row {
+  background-color: var(--ant-color-primary-bg, #e6f4ff) !important;
+  outline: 1px solid var(--ant-color-primary, #1677ff);
+  outline-offset: -1px;
+}

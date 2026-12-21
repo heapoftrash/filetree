@@ -4,7 +4,7 @@ import { HomeOutlined, DeleteOutlined, MinusCircleOutlined, PlusCircleOutlined, 
 import type { DataNode } from 'antd/es/tree'
 import { theme } from 'antd'
 import SidebarVersionFooter from './SidebarVersionFooter'
-import { setDropEffectForDrag } from '../../utils/dragUtils'
+import { resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
 import {
   clearRecentFolders,
   loadRecentFolders,
@@ -31,6 +31,8 @@ interface FileTreeSidebarProps {
   onTreeSelect: (keys: React.Key[]) => void
   currentPath: string
   onDrop: (e: React.DragEvent, targetPath: string) => void
+  activeDropPath?: string | null
+  onActiveDropPathChange?: (path: string | null) => void
 }
 
 export default function FileTreeSidebar({
@@ -41,6 +43,8 @@ export default function FileTreeSidebar({
   onTreeSelect,
   currentPath,
   onDrop,
+  activeDropPath,
+  onActiveDropPathChange,
 }: FileTreeSidebarProps) {
   const { token } = theme.useToken()
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
@@ -69,7 +73,22 @@ export default function FileTreeSidebar({
   }, [currentPath])
 
   const wrapWithDropTarget = (key: string, title: React.ReactNode) => (
-    <span data-drop-path={key}>{title}</span>
+    <span
+      data-drop-path={key}
+      style={
+        activeDropPath === key
+          ? {
+              background: token.colorPrimaryBg,
+              color: token.colorPrimary,
+              borderRadius: 4,
+              padding: '0 4px',
+              display: 'inline-block',
+            }
+          : undefined
+      }
+    >
+      {title}
+    </span>
   )
 
   const wrapTreeData = (nodes: DataNode[]): DataNode[] =>
@@ -147,11 +166,11 @@ export default function FileTreeSidebar({
           onDragOver={(e) => {
             e.preventDefault()
             setDropEffectForDrag(e.dataTransfer)
+            onActiveDropPathChange?.(resolveDropPath(e, currentPath))
           }}
           onDrop={(e) => {
-            const elements = document.elementsFromPoint(e.clientX, e.clientY)
-            const target = elements.find((el) => el.hasAttribute?.('data-drop-path')) as HTMLElement | null
-            const targetPath = target?.getAttribute('data-drop-path') ?? currentPath
+            const targetPath = resolveDropPath(e, currentPath)
+            onActiveDropPathChange?.(null)
             onDrop(e, targetPath)
           }}
         >

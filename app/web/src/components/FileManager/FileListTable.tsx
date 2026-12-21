@@ -30,6 +30,7 @@ interface FileListTableProps {
   contextActions?: Omit<FileEntryContextActions, 'onOpen'>
   onUpload?: (file: File) => boolean | Promise<boolean>
   listParentPath: string
+  activeDropPath?: string | null
 }
 
 export default function FileListTable({
@@ -52,6 +53,7 @@ export default function FileListTable({
   contextActions,
   onUpload,
   listParentPath,
+  activeDropPath,
 }: FileListTableProps) {
   const columns: ColumnsType<Entry> = [
     {
@@ -203,7 +205,12 @@ export default function FileListTable({
       columns={columns}
       dataSource={entries}
       rowSelection={rowSelection}
-      rowClassName={(record) => (previewPath === record.path ? 'preview-active-row' : '')}
+      rowClassName={(record) => {
+        const classes: string[] = []
+        if (previewPath === record.path) classes.push('preview-active-row')
+        if (activeDropPath === record.path) classes.push('drop-target-row')
+        return classes.join(' ')
+      }}
       pagination={false}
       size="small"
       loading={loading}
@@ -215,7 +222,13 @@ export default function FileListTable({
         onSortChange(field, order)
       }}
       locale={{
-        emptyText: <EmptyFolderDropZone searchQuery={searchQuery} onUpload={onUpload} />,
+        emptyText: (
+          <EmptyFolderDropZone
+            searchQuery={searchQuery}
+            onUpload={onUpload}
+            isActiveDropTarget={activeDropPath === listParentPath}
+          />
+        ),
       }}
       onRow={(record) =>
         record.isDir
