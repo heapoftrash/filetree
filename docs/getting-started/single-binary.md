@@ -49,6 +49,8 @@ ROOT_PATH=/path/to/your/files CONFIG_FILE=./config.yaml ./filetree
 
 Then open **http://localhost:8080**.
 
+On first run with no auth configured, Filetree auto-creates a local admin and logs the password once (look for `bootstrapped default admin` in the process output). Use a `CONFIG_FILE` to persist credentials across restarts, or set `DEFAULT_ADMIN_USERNAME` / `DEFAULT_ADMIN_PASSWORD` / `AUTO_BOOTSTRAP_ADMIN=false` as needed.
+
 ## Next steps
 
 - [Configuration](../configuration/) — config file and environment variables

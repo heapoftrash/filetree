@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -91,6 +92,12 @@ type DefaultAdminUser struct {
 func parseBoolEnv(s string) bool {
 	s = strings.TrimSpace(strings.ToLower(s))
 	return s == "1" || s == "true" || s == "yes" || s == "on"
+}
+
+// isFalseEnv reports whether the named env var is an explicit false (0/false/no/off).
+func isFalseEnv(name string) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(name)))
+	return v == "0" || v == "false" || v == "no" || v == "off"
 }
 
 // isBcryptHash returns true if s looks like a bcrypt hash ($2a$, $2b$, $2y$).
@@ -261,6 +268,24 @@ func Load(configPath string) (*Config, error) {
 		c.Users.OauthAllowAllUsers = parseBoolEnv(v)
 		src.set("users.oauth_allow_all_users", SourceEnv)
 	}
+	if v := os.Getenv("LOCAL_AUTH_ENABLED"); v != "" {
+		c.Auth.LocalAuthEnabled = parseBoolEnv(v)
+		src.set("auth.local_auth_enabled", SourceEnv)
+	}
+	if v := os.Getenv("DEFAULT_ADMIN_USERNAME"); v != "" {
+		if c.Users.DefaultAdmin == nil {
+			c.Users.DefaultAdmin = &DefaultAdminUser{}
+		}
+		c.Users.DefaultAdmin.Username = strings.TrimSpace(v)
+		src.set("users.default_admin.username", SourceEnv)
+	}
+	if v := os.Getenv("DEFAULT_ADMIN_PASSWORD"); v != "" {
+		if c.Users.DefaultAdmin == nil {
+			c.Users.DefaultAdmin = &DefaultAdminUser{}
+		}
+		c.Users.DefaultAdmin.Password = v
+		src.set("users.default_admin.password", SourceEnv)
+	}
 
 	// 3. Defaults
 	if c.Server.RootPath == "" {
@@ -325,12 +350,95 @@ func Load(configPath string) (*Config, error) {
 	return c, nil
 }
 
-// BootstrapUsers hashes plaintext passwords for default_admin and local_users, then writes the config.
-// If password looks like plaintext (not bcrypt), it is hashed and replaced in-place. Call after Load.
-func BootstrapUsers(c *Config) error {
-	if c.ConfigPath == "" {
+// hasLocalPasswords reports whether default_admin or any local_user has a non-empty password.
+func hasLocalPasswords(c *Config) bool {
+	if c == nil {
+		return false
+	}
+	if c.Users.DefaultAdmin != nil && strings.TrimSpace(c.Users.DefaultAdmin.Password) != "" {
+		return true
+	}
+	for _, u := range c.Users.LocalUsers {
+		if strings.TrimSpace(u.Password) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// hasUsableLocalAuth reports whether local username/password login can succeed.
+func hasUsableLocalAuth(c *Config) bool {
+	return c != nil && c.Auth.LocalAuthEnabled && hasLocalPasswords(c)
+}
+
+const defaultAdminUsername = "admin"
+const generatedAdminPasswordLen = 20
+
+func randomPassword(n int) (string, error) {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b), nil
+}
+
+// EnsureAutoBootstrapAdmin enables local auth and creates a default admin when no login
+// methods are configured. Opt out with AUTO_BOOTSTRAP_ADMIN=false (or 0/no/off).
+// Call after Load; plaintext passwords are hashed by BootstrapUsers.
+func EnsureAutoBootstrapAdmin(c *Config) error {
+	if c == nil || isFalseEnv("AUTO_BOOTSTRAP_ADMIN") {
 		return nil
 	}
+	if OAuthProviderActive(c) || hasUsableLocalAuth(c) {
+		return nil
+	}
+
+	c.Auth.LocalAuthEnabled = true
+	if hasLocalPasswords(c) {
+		// Credentials exist but local auth was off — enable without regenerating passwords.
+		return nil
+	}
+
+	username := defaultAdminUsername
+	if c.Users.DefaultAdmin != nil && strings.TrimSpace(c.Users.DefaultAdmin.Username) != "" {
+		username = strings.TrimSpace(c.Users.DefaultAdmin.Username)
+	}
+
+	password := ""
+	if c.Users.DefaultAdmin != nil {
+		password = c.Users.DefaultAdmin.Password
+	}
+	if password == "" {
+		var err error
+		password, err = randomPassword(generatedAdminPasswordLen)
+		if err != nil {
+			return fmt.Errorf("generate default admin password: %w", err)
+		}
+	}
+
+	c.Users.DefaultAdmin = &DefaultAdminUser{
+		Username: username,
+		Password: password,
+	}
+	log.Printf("[config] bootstrapped default admin %q password=%s", username, password)
+	if c.ConfigPath == "" {
+		log.Printf("[config] warning: no CONFIG_FILE — bootstrapped admin credentials are not persisted across restarts")
+	}
+	return nil
+}
+
+// BootstrapUsers ensures a first-run admin when needed, hashes plaintext passwords for
+// default_admin and local_users in memory, then writes the config when ConfigPath is set.
+// If password looks like plaintext (not bcrypt), it is hashed and replaced in-place. Call after Load.
+func BootstrapUsers(c *Config) error {
+	if err := EnsureAutoBootstrapAdmin(c); err != nil {
+		return err
+	}
+
 	modified := false
 
 	// Default admin
@@ -343,7 +451,7 @@ func BootstrapUsers(c *Config) error {
 			}
 			da.Password = string(hash)
 			modified = true
-			log.Printf("[config] bootstrapped default admin %q (password hashed)", da.Username)
+			log.Printf("[config] hashed default admin %q password", da.Username)
 		}
 	}
 
@@ -359,10 +467,10 @@ func BootstrapUsers(c *Config) error {
 		}
 		u.Password = string(hash)
 		modified = true
-		log.Printf("[config] bootstrapped local user %q (password hashed)", u.Username)
+		log.Printf("[config] hashed local user %q password", u.Username)
 	}
 
-	if !modified {
+	if !modified || c.ConfigPath == "" {
 		return nil
 	}
 	data, err := marshalConfigForPath(c)

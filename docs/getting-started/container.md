@@ -35,6 +35,8 @@ docker run -d --name filetree -p 8080:8080 \
 
 Open **http://localhost:8080**. The image defaults to `ROOT_PATH=/data` — mount your files there.
 
+On first run with no auth configured, Filetree auto-creates a local admin and logs the password once (look for `bootstrapped default admin` in `docker logs`). Mount a `CONFIG_FILE` if you want those credentials persisted across restarts, or set `DEFAULT_ADMIN_USERNAME` / `DEFAULT_ADMIN_PASSWORD` / `AUTO_BOOTSTRAP_ADMIN=false` as needed.
+
 Pin a version:
 
 ```bash
