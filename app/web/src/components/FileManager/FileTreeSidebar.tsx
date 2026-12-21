@@ -4,7 +4,7 @@ import { HomeOutlined, DeleteOutlined, MinusCircleOutlined, PlusCircleOutlined, 
 import type { DataNode } from 'antd/es/tree'
 import { theme } from 'antd'
 import SidebarVersionFooter from './SidebarVersionFooter'
-import { resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
+import { isFileDrag, resolveDropPath, setDropEffectForDrag } from '../../utils/dragUtils'
 import {
   clearRecentFolders,
   loadRecentFolders,
@@ -32,7 +32,7 @@ interface FileTreeSidebarProps {
   currentPath: string
   onDrop: (e: React.DragEvent, targetPath: string) => void
   activeDropPath?: string | null
-  onActiveDropPathChange?: (path: string | null) => void
+  onActiveDropPathChange?: (path: string | null, isUpload?: boolean) => void
 }
 
 export default function FileTreeSidebar({
@@ -166,7 +166,7 @@ export default function FileTreeSidebar({
           onDragOver={(e) => {
             e.preventDefault()
             setDropEffectForDrag(e.dataTransfer)
-            onActiveDropPathChange?.(resolveDropPath(e, currentPath))
+            onActiveDropPathChange?.(resolveDropPath(e, currentPath), isFileDrag(e.dataTransfer))
           }}
           onDrop={(e) => {
             const targetPath = resolveDropPath(e, currentPath)
